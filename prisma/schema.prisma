@@ -1,0 +1,182 @@
+// Prisma schema для маркетплейса цифровых товаров «Neon Market»
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  MANAGER
+  ADMIN
+}
+
+enum OrderStatus {
+  PAID
+  REFUNDED
+}
+
+// ─── Пользователи ───────────────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(USER)
+  balance   Int      @default(0) // в копейках (1 руб = 100)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shop         Shop?
+  favorites    Favorite[]
+  ratings      Rating[]
+  cartItems    CartItem[]
+  orders       Order[]
+  downloads    Download[]
+
+  @@index([role])
+}
+
+// ─── Магазины (управляются менеджерами) ─────────────────────────
+model Shop {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String    @default("")
+  logo        String?
+  createdAt   DateTime  @default(now())
+
+  manager  User      @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  managerId String    @unique
+  products Product[]
+}
+
+// ─── Категории ──────────────────────────────────────────────────
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  icon      String?
+  createdAt DateTime  @default(now())
+
+  products Product[]
+}
+
+// ─── Товары ─────────────────────────────────────────────────────
+model Product {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  description String   @default("")
+  price       Int      @default(0) // в копейках
+  previewImage String?
+  fileUrl     String   // путь к скачиваемому файлу в /public/uploads
+  fileName    String   @default("download")
+  fileSize    Int      @default(0) // в байтах
+  fileExt     String   @default("zip")
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category   Category @relation(fields: [categoryId], references: [id])
+  categoryId String
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shopId   String
+
+  favorites   Favorite[]
+  ratings     Rating[]
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  downloads   Download[]
+
+  @@index([categoryId])
+  @@index([shopId])
+  @@index([published])
+}
+
+// ─── Избранное ──────────────────────────────────────────────────
+model Favorite {
+  id         String @id @default(cuid())
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  String
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([productId])
+}
+
+// ─── Оценки (рейтинг) ───────────────────────────────────────────
+model Rating {
+  id         String @id @default(cuid())
+  score      Int    // 1..5
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, productId])
+  @@index([productId])
+}
+
+// ─── Корзина ────────────────────────────────────────────────────
+model CartItem {
+  id         String @id @default(cuid())
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  String
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([productId])
+}
+
+// ─── Заказы ─────────────────────────────────────────────────────
+model Order {
+  id          String     @id @default(cuid())
+  user        User       @relation(fields: [userId], references: [id])
+  userId      String
+  total       Int        // в копейках
+  status      OrderStatus @default(PAID)
+  createdAt   DateTime   @default(now())
+
+  items OrderItem[]
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  product     Product @relation(fields: [productId], references: [id])
+  productId   String
+  // Снимок цены на момент покупки (для истории)
+  price       Int
+  title       String
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// ─── Лог скачиваний (для статистики) ────────────────────────────
+model Download {
+  id         String   @id @default(cuid())
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  String
+  createdAt  DateTime @default(now())
+
+  @@index([productId])
+  @@index([userId])
+}
